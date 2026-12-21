@@ -4,6 +4,8 @@ import requests
 import pandas as pd
 
 API_KEY = os.environ.get("OPENAQ_API_KEY")
+if not API_KEY:
+    raise ValueError("OPENAQ_API_KEY environment variable is missing")
 
 LOCATION_ID = 5647
 
@@ -34,7 +36,34 @@ def get_latest_measurements(location_id):
     response.raise_for_status()
 
     return response.json()["results"]
+def get_historical_measurements(sensor_id, date_from, date_to):
 
+    url = f"{BASE_URL}/sensors/{sensor_id}/hours"
+
+    params = {
+        "datetime_from": date_from,
+        "datetime_to": date_to,
+        "limit": 1000,
+        "page": 1
+    }
+
+    response = requests.get(
+        url,
+        headers=headers,
+        params=params,
+        timeout=30
+    )
+
+    print("Status code:", response.status_code)
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    print("API metadata:", data["meta"])
+    print("Number of results:", len(data["results"]))
+
+    return data["results"]
 
 def process_station(location_id):
 
@@ -67,10 +96,9 @@ def process_station(location_id):
 
         pollutant = sensor_info["pollutant"]
 
-        if pollutant not in ["pm25", "pm10"]:
-            continue
 
         cleaned_data.append({
+            "sensor_id": sensor_id,
             "pollutant": pollutant,
             "value": item["value"],
             "unit": sensor_info["unit"],
@@ -84,7 +112,7 @@ def process_station(location_id):
         "coordinates": station["coordinates"],
         "measurements": cleaned_data
     }
-def process_data(data):
+def process_data(data,location_id):
 
     station = data["station_name"]
 
@@ -96,6 +124,8 @@ def process_data(data):
     for item in data["measurements"]:
 
         measurement = {
+            "sensor_id": item["sensor_id"],
+            "station_id": location_id,
             "pollutant": item["pollutant"],
             "value": item["value"],
             "unit": item["unit"],
@@ -105,6 +135,7 @@ def process_data(data):
         measurements.append(measurement)
 
     return {
+        "station_id": location_id,
         "station": station,
         "latitude": latitude,
         "longitude": longitude,
@@ -124,7 +155,8 @@ def get_nearby_stations(latitude, longitude, radius=10000):
     response = requests.get(
         url,
         headers=headers,
-        params=params
+        params=params,
+        timeout=20
     )
 
     response.raise_for_status()
@@ -146,7 +178,7 @@ def get_all_measures(lat,lon):
         try:
             result = process_station(station_id)
 
-            processed = process_data(result)
+            processed = process_data(result,station_id)
 
             all_measurements.append(processed)
 
@@ -181,6 +213,8 @@ def create_dataframe(all_measurements):
         for measurement in station["measurements"]:
 
             rows.append({
+                "sensor_id": measurement["sensor_id"],
+                "station_id": station["station_id"],
                 "station": station["station"],
                 "latitude": station["latitude"],
                 "longitude": station["longitude"],
@@ -190,20 +224,170 @@ def create_dataframe(all_measurements):
                 "timestamp": measurement["timestamp"]
             })
 
-    df = pd.DataFrame(rows)
+    return pd.DataFrame(rows)
 
-    return df
+def get_sensor_details(sensor_id):
+    url = f"{BASE_URL}/sensors/{sensor_id}"
 
-print(create_dataframe(get_all_measures(
+    response = requests.get(
+        url,
+        headers=headers,
+        timeout=20
+    )
+
+    response.raise_for_status()
+    return response.json()["results"][0]
+
+
+
+all_measurements = get_all_measures(
     17.4559458,
     78.4332152
-)).info())
-if not API_KEY:
-    raise ValueError("OPENAQ_API_KEY environment variable is missing")
+)
 
-result = process_station(LOCATION_ID)
-processed_data = process_data(result)
+data_f = create_dataframe(all_measurements)
 
-#print(processed_data)
+if data_f.empty:
+    raise ValueError("No measurements were collected")
 
-#print(result)
+
+data_f["value"] = pd.to_numeric(data_f["value"], errors="raise")
+
+data_f["timestamp"] = pd.to_datetime(
+    data_f["timestamp"],
+    utc=True,
+    errors="raise"
+)
+
+# Find all unique PM2.5 sensor IDs
+pm25_sensors = data_f[
+    
+    data_f["pollutant"] == "pm25"
+]["sensor_id"].unique()
+
+sensor_history = []
+
+for sensor_id in pm25_sensors:
+
+    try:
+        details = get_sensor_details(int(sensor_id))
+
+        sensor_history.append({
+            "sensor_id": sensor_id,
+            "pollutant": details["parameter"]["name"],
+            "first_measurement": details["datetimeFirst"]["utc"],
+            "last_measurement": details["datetimeLast"]["utc"]
+        })
+
+    except requests.exceptions.RequestException as e:
+        print(f"Failed for sensor {sensor_id}: {e}")
+
+sensor_history_df = pd.DataFrame(sensor_history)
+
+print("\nPM2.5 sensor history:")
+print(sensor_history_df.to_string(index=False))
+
+
+# Select PM2.5 sensors with recent observations
+active_sensor_ids = [12242129, 12237116]
+
+historical_data = []
+
+for sensor_id in active_sensor_ids:
+
+    print(f"\nFetching history for sensor: {sensor_id}")
+
+    historical = get_historical_measurements(
+        sensor_id,
+        "2026-12-13T00:00:00Z",
+        "2026-12-21T00:00:00Z"
+    )
+
+    print("Readings received:", len(historical))
+
+    for reading in historical:
+
+        historical_data.append({
+            "sensor_id": sensor_id,
+            "value": reading["value"],
+            "timestamp": reading["datetimeTo"]["utc"]
+        })
+
+historical_df = pd.DataFrame(historical_data)
+
+print("\nHistorical Data:")
+print(historical_df.head())
+
+print("\nTotal historical readings:", len(historical_df))
+
+
+print("Duplicate rows:", data_f.duplicated().sum())
+
+
+weather_parameters = [
+    "temperature",
+    "relativehumidity",
+    "wind_speed",
+    "wind_direction"
+]
+
+weather_df = data_f[
+    data_f["pollutant"].isin(weather_parameters)
+].copy()
+
+pollution_df = data_f[
+    ~data_f["pollutant"].isin(weather_parameters)
+].copy()
+
+# 5. Check negative pollution readings
+print("\nNegative pollution readings:")
+print(pollution_df[pollution_df["value"] < 0])
+
+# 6. Check pollutant units
+print("\nUnits:")
+print(data_f.groupby("pollutant")["unit"].unique())
+
+# 7. Check station coverage
+print("\nStation coverage:")
+print(data_f.groupby("pollutant")["station"].nunique())
+
+# 8. Generate pollution summary
+summary = pollution_df.groupby(
+    ["pollutant", "unit"]
+)["value"].agg(
+    readings="count",
+    mean="mean",
+    median="median",
+    minimum="min",
+    maximum="max",
+    std_dev="std"
+).round(2)
+
+print("\nPollution Summary:")
+print(summary)
+
+# 9. Generate weather summary
+print("\nWeather data:")
+print(weather_df.head())
+
+# 10. Prepare records for storage
+records = data_f.copy()
+
+records["timestamp"] = records["timestamp"].dt.strftime(
+    "%Y-%m-%dT%H:%M:%SZ"
+)
+
+records = records.to_dict(orient="records")
+
+test_sensor_id = data_f.iloc[0]["sensor_id"]
+
+historical = get_historical_measurements(
+    test_sensor_id,
+    "2026-12-13T00:00:00Z",
+    "2026-12-20T00:00:00Z"
+)
+
+print("\nHistorical readings:")
+print(historical[:5])
+
+
