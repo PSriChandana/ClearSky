@@ -302,7 +302,6 @@ for sensor_id in active_sensor_ids:
         "2026-12-13T00:00:00Z",
         "2026-12-21T00:00:00Z"
     )
-
     print("Readings received:", len(historical))
 
     for reading in historical:
@@ -310,7 +309,7 @@ for sensor_id in active_sensor_ids:
         historical_data.append({
             "sensor_id": sensor_id,
             "value": reading["value"],
-            "timestamp": reading["datetimeTo"]["utc"]
+            "timestamp": reading["period"]["datetimeTo"]["utc"]
         })
 
 historical_df = pd.DataFrame(historical_data)
@@ -381,13 +380,53 @@ records = records.to_dict(orient="records")
 
 test_sensor_id = data_f.iloc[0]["sensor_id"]
 
-historical = get_historical_measurements(
-    test_sensor_id,
-    "2026-12-13T00:00:00Z",
-    "2026-12-20T00:00:00Z"
+# ==========================================
+# DATA QUALITY VALIDATION
+# ==========================================
+
+print("\n========== DATA QUALITY REPORT ==========")
+
+# 1. Missing values
+print("\nMissing values:")
+print(data_f.isnull().sum())
+
+# 2. Duplicate measurements
+print("\nDuplicate sensor-timestamp combinations:")
+print(
+    data_f.duplicated(
+        subset=["sensor_id", "timestamp"]
+    ).sum()
 )
 
-print("\nHistorical readings:")
-print(historical[:5])
+# 3. Check invalid numerical values
+print("\nNon-finite values:")
+print(
+    (~data_f["value"].map(
+        lambda x: pd.notna(x) and float("-inf") < x < float("inf")
+    )).sum()
+)
+
+# 4. Check timestamp range
+print("\nTimestamp range:")
+print("Oldest:", data_f["timestamp"].min())
+print("Newest:", data_f["timestamp"].max())
+
+# 5. Check unique units
+print("\nPollutant-unit combinations:")
+print(
+    data_f.groupby(
+        ["pollutant", "unit"]
+    ).size()
+)
+
+# 6. Check historical duplicates
+print("\nHistorical duplicate readings:")
+if not historical_df.empty:
+    print(
+        historical_df.duplicated(
+            subset=["sensor_id", "timestamp"]
+        ).sum()
+    )
+
 
 
