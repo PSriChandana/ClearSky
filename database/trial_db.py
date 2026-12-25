@@ -2,19 +2,20 @@ from operations import (
     insert_station,
     get_station,
     update_station,
-    delete_station  
+    delete_station, 
+    upsert_station 
     
     )
 
 data={
-    "station_id": 999,
-    "station_name": "Fun Station",
-    "latitude": 15.45,
-    "longitude": 78.43
+    "station_id": 93,
+    "station_name": "Funky Station",
+    "latitude": 1.45,
+    "longitude": 8.43
 }
 
 
-res=update_station(999,data)
+res=upsert_station(data)
 print(get_station(999))
 
 
