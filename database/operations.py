@@ -1,5 +1,5 @@
 #interact with the data
-from connections import (
+from database.connections import (
     stations,
     measurements,
     sensor_metadata

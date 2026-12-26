@@ -2,7 +2,7 @@
 import os
 import requests
 import pandas as pd
-
+from database.operations import save_station
 API_KEY = os.environ.get("OPENAQ_API_KEY")
 if not API_KEY:
     raise ValueError("OPENAQ_API_KEY environment variable is missing")
@@ -244,7 +244,9 @@ all_measurements = get_all_measures(
     17.4559458,
     78.4332152
 )
-
+# Save just the first station for testing
+for station_data in all_measurements:
+    save_station(station_data)
 data_f = create_dataframe(all_measurements)
 
 if data_f.empty:
