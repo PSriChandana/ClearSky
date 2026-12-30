@@ -15,3 +15,17 @@ req_distance.sort(key=lambda x: x['distance'])
 print("Sorted distances:")
 for d in req_distance:
     print(f"{d['station']['station']}: {d['distance'] } km")
+
+def filter_nearby_stations(stations, radius_km):
+
+    nearby_stations = []
+
+    for item in stations:
+
+        if item["distance"] <= radius_km:
+            nearby_stations.append(item)
+
+    return nearby_stations
+filtered=filter_nearby_stations(req_distance, radius_km=5)
+for d in filtered:
+    print(f"Nearby station: {d['station']['station']} at distance {d['distance']} km")
