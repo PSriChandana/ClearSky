@@ -8,10 +8,10 @@ all=get_all_measures(lat1,lon1)
 req_distance=[]
 i=0
 for station in all:
-    req_distance.append(distance.calculate_distance(lat1,lon1,station['latitude'],station['longitude']))
-    print(f"Distance from ({lat1},{lon1}) to ({station['latitude']},{station['longitude']}): {req_distance[i]} km")
+    req_distance.append({"station": station, "distance": distance.calculate_distance(lat1,lon1,station['latitude'],station['longitude'])})
+    print(f"Distance from ({lat1},{lon1}) to ({station['latitude']},{station['longitude']}): {req_distance[i]['distance']} km")
     i+=1
-req_distance.sort()
+req_distance.sort(key=lambda x: x['distance'])
 print("Sorted distances:")
 for d in req_distance:
-    print(f" {d} km")
+    print(f"{d['station']['station']}: {d['distance'] } km")
