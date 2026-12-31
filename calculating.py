@@ -1,5 +1,6 @@
 from logic import distance
 from main import *
+from logic.freshness import calculate_age
 
 lat1=17.4559458
 lon1=78.4332152
@@ -26,6 +27,18 @@ def filter_nearby_stations(stations, radius_km):
             nearby_stations.append(item)
 
     return nearby_stations
-filtered=filter_nearby_stations(req_distance, radius_km=5)
-for d in filtered:
-    print(f"Nearby station: {d['station']['station']} at distance {d['distance']} km")
+for station in all:
+
+    print(f"\n{station['station']}")
+
+    for measurement in station["measurements"]:
+
+        age = calculate_age(measurement["timestamp"])
+
+        print(
+            f"{measurement['pollutant']} : "
+            f"{age:.2f} minutes old"
+        )
+#filtered=filter_nearby_stations(req_distance, radius_km=5)
+#for d in filtered:
+    #print(f"Nearby station: {d['station']['station']} at distance {d['distance']} km")
