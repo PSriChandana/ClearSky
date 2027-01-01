@@ -1,6 +1,6 @@
 from logic import distance
 from main import *
-from logic.freshness import calculate_age
+from logic.freshness import calculate_age,classify_freshness
 
 lat1=17.4559458
 lon1=78.4332152
@@ -34,10 +34,11 @@ for station in all:
     for measurement in station["measurements"]:
 
         age = calculate_age(measurement["timestamp"])
-
+        status=classify_freshness(age)
         print(
             f"{measurement['pollutant']} : "
             f"{age:.2f} minutes old"
+            f" - Status: {status}"
         )
 #filtered=filter_nearby_stations(req_distance, radius_km=5)
 #for d in filtered:
