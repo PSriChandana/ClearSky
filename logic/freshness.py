@@ -27,3 +27,19 @@ def classify_freshness(age_minutes):
 
     else:
         return "Very Stale"
+    
+def get_fresh_measurements(measurements, max_age_minutes=360):
+
+    fresh_measurements = []
+
+    for measurement in measurements:
+
+        age = calculate_age(measurement["timestamp"])
+
+        if 0 <= age <= max_age_minutes:
+            fresh_measurements.append({
+                **measurement,
+                "age_minutes": age
+            })
+
+    return fresh_measurements

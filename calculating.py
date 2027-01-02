@@ -1,6 +1,7 @@
 from logic import distance
 from main import *
-from logic.freshness import calculate_age,classify_freshness
+from logic.freshness import calculate_age,classify_freshness,get_fresh_measurements
+
 
 lat1=17.4559458
 lon1=78.4332152
@@ -40,6 +41,22 @@ for station in all:
             f"{age:.2f} minutes old"
             f" - Status: {status}"
         )
-#filtered=filter_nearby_stations(req_distance, radius_km=5)
-#for d in filtered:
-    #print(f"Nearby station: {d['station']['station']} at distance {d['distance']} km")
+
+for item in filter_nearby_stations(req_distance, 10):
+
+    station = item["station"]
+
+    fresh = get_fresh_measurements(
+        station["measurements"]
+    )
+
+    print(f"\n{station['station']}")
+    print(f"Distance: {item['distance']:.2f} km")
+    print(f"Fresh measurements: {len(fresh)}")
+
+    for measurement in fresh:
+        print(
+            measurement["pollutant"],
+            measurement["value"],
+            measurement["age_minutes"]
+        )
